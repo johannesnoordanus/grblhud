@@ -7,8 +7,6 @@ import re
 import threading
 from time import sleep
 # needs pyserial!
-import serial
-from grblhud import lineinput
 from grblhud.grblmessages import grbl_errors
 from grblhud.grblmessages import grbl_alarm
 from grblhud.grblmessages import grbl_settings
@@ -104,45 +102,45 @@ class Grblbuffer(threading.Thread):
             #    GUI Developers: Simply track and retain the last WCO: vector and use the below equation to compute the
             #    other position vector for your position readouts. If Grbl's status reports show either WPos or MPos,
             #    just follow the equations below. It's as easy as that!
-            wco = re.search("WCO:[+\-]?[0-9.,+\-]+[\|>]",status)
+            wco = re.search(r"WCO:[+\-]?[0-9.,+\-]+[\|>]",status)
             if wco:
-                wco_X = re.search("[+-]?[0-9.+\-]+", wco.group(0))
+                wco_X = re.search(r"[+-]?[0-9.+\-]+", wco.group(0))
                 if wco_X:
                     self.WCO["X"] = float(wco_X.group(0))
-                wco_Y = re.search(",[+-]?[0-9.+\-]+", wco.group(0))
+                wco_Y = re.search(r",[+-]?[0-9.+\-]+", wco.group(0))
                 if wco_Y:
                     self.WCO["Y"] = float(wco_Y.group(0)[1:])
-                wco_Z = re.search(",[+-]?[0-9.+\-]+[\|>]", wco.group(0))
+                wco_Z = re.search(r",[+-]?[0-9.+\-]+[\|>]", wco.group(0))
                 if wco_Z:
                     self.WCO["Z"] = float(wco_Z.group(0)[1:-1])
 
             # always report WPos coordinates
-            mpos = re.search("MPos:[+\-]?[0-9.,+\-]+[\|>]",status)
+            mpos = re.search(r"MPos:[+\-]?[0-9.,+\-]+[\|>]",status)
             if mpos:
                 # * If MPos: is given, use WPos = MPos - WCO.
-                X = re.search("[+-]?[0-9.+\-]+", mpos.group(0))
+                X = re.search(r"[+-]?[0-9.+\-]+", mpos.group(0))
                 if X:
                     self.machinestatus["X"] = float(X.group(0)) - self.WCO["X"]
-                Y = re.search(",[+-]?[0-9.+\-]+", mpos.group(0))
+                Y = re.search(r",[+-]?[0-9.+\-]+", mpos.group(0))
                 if Y:
                     self.machinestatus["Y"] = float(Y.group(0)[1:]) - self.WCO["Y"]
-                Z = re.search(",[+-]?[0-9.+\-]+[\|>]", mpos.group(0))
+                Z = re.search(r",[+-]?[0-9.+\-]+[\|>]", mpos.group(0))
                 if Z:
                     self.machinestatus["Z"] = float(Z.group(0)[1:-1]) - self.WCO["Z"]
             else:
-                wpos = re.search("WPos:[+\-]?[0-9.,+\-]+[\|>]",status)
+                wpos = re.search(r"WPos:[+\-]?[0-9.,+\-]+[\|>]",status)
                 if wpos:
                     # always report WPos coordinates
                     # ( * If WPos: is given, use MPos = WPos + WCO.)
-                    X = re.search("[+-]?[0-9.+\-]+", wpos.group(0))
+                    X = re.search(r"[+-]?[0-9.+\-]+", wpos.group(0))
                     if X:
                         # self.machinestatus["X"] = float(X.group(0)) + self.WCO["X"]
                         self.machinestatus["X"] = float(X.group(0))
-                    Y = re.search(",[+-]?[0-9.+\-]+", wpos.group(0))
+                    Y = re.search(r",[+-]?[0-9.+\-]+", wpos.group(0))
                     if Y:
                         # self.machinestatus["Y"] = float(Y.group(0)[1:]) + self.WCO["Y"]
                         self.machinestatus["Y"] = float(Y.group(0)[1:])
-                    Z = re.search(",[+-]?[0-9.+\-]+[\|>]", wpos.group(0))
+                    Z = re.search(r",[+-]?[0-9.+\-]+[\|>]", wpos.group(0))
                     if Z:
                         #self.machinestatus["Z"] = float(Z.group(0)[1:-1]) + self.WCO["Z"]
                         self.machinestatus["Z"] = float(Z.group(0)[1:-1])
@@ -217,11 +215,11 @@ class Grblbuffer(threading.Thread):
                             else:
                                 # add meaning to settings
                                 # $1=25
-                                setting = re.search("^\$[0-9]+=[0-9]+(\.[0-9]+)?",otds)
+                                setting = re.search(r"^\$[0-9]+=[0-9]+(\.[0-9]+)?",otds)
                                 if setting:
-                                    setting = re.search("^\$[0-9]+",setting.group())
+                                    setting = re.search(r"^\$[0-9]+",setting.group())
                                     if setting and int(setting.group()[1:]) in grbl_settings.keys():
-                                        value = re.search("=[0-9]+(\.[0-9]+)?",otds)
+                                        value = re.search(r"=[0-9]+(\.[0-9]+)?",otds)
                                         # save machine settings
                                         if value:
                                             self.machinesettings[setting.group()] = value.group()[1:]
@@ -327,5 +325,3 @@ class Grblbuffer(threading.Thread):
                 # check for special characters not needing a nl
                 l_blockn = l_block + '\n'
                 self.serial.write(l_blockn.encode()) # Send g-code block to grbl
-
-

@@ -34,7 +34,7 @@ NO_OF_LINES_SHOWN = 40
 GRBLHUDCOMMANDS = [ "help", "exit", "OS", "os", "stream", "load", "run", "listgcode", "showgcode", "setLOOP", "setloop", "S+", "S-",
                     "F+", "F-", "softstop", "softreset", "hardreset", "sleep", "Zprobe", "zprobe", "origin", "Bbox", "bbox", "Stoggle", "stoggle" ]
 
-gcode_pattern = "^ *(G0|G1|X|Y|M4|M3|M5|M2|S|F|;|\$|~|!|\?)"
+gcode_pattern = r"^ *(G0|G1|X|Y|M4|M3|M5|M2|S|F|;|\$|~|!|\?)"
 
 def count_321():
     """
@@ -306,7 +306,7 @@ def grblhudloop(args):
                 Grblbuffer.GRBLHUD_EXIT = False
                 # instantiate and run buffer thread (serial io to/from grbl device)
                 with Grblbuffer.serialio_lock:
-                    grblbuffer = Grblbuffer(ser, grblinput, False if args.gcode else True)
+                    grblbuffer = Grblbuffer(ser, grblinput, not args.gcode)
                     sleep(1)
                 grblbuffer.start()
             return False
@@ -372,13 +372,12 @@ def grblhudloop(args):
                                                 print(f"load of file {filePath} aborted!")
                                                 abort = True
                                                 break
-                                            else:
-                                                print("\n")
+                                            print("\n")
 
                                 # get bbox if any
-                                # find line like: '; Boundingbox: (X7.231380,Y8.677330) to (X78.658588,Y24.579710)'
-                                if line.find("Boundingbox:") >= 0:
-                                    gcodeFile["bBox"] = line[line.find("Boundingbox:") + len("Boundingbox:"):].strip()
+                                # find line like: '; boundingbox: (X-12.6,Y-12.6:X12.6,Y12.6) in mm'
+                                if line.find("boundingbox:") >= 0:
+                                    gcodeFile["bBox"] = line[line.find("boundingbox:") + len("boundingbox:"):].strip()
 
                                 #    #100 = 1
                                 #    WHILE [#100 LE 5] DO1
@@ -659,23 +658,22 @@ def grblhudloop(args):
                                 print("    ...\n    ...\n")
                             # check keypress every 1000 lines (to be able abort)
                             if i and i % 1000 == 0:
-                                    sleep(.02)
-                                    #print("\033[ARun", i, "lines ...")
-                                    print("\033[A" + '\r' + Input.ERASE_TO_EOL + "Run", i, "lines ...", flush = True)
-                                    if getch_nowait() != '':
-                                        sr = input(f"Abort run of {fileName} (yes/no)? ")
-                                        if sr.find("yes") >= 0:
-                                            print(f"run of file {fileName} aborted!")
-                                            with Grblbuffer.bec:
-                                                print("Issued softstop (purged command buffer)")
-                                                # purge buffer
-                                                grblbuffer.init_buffer()
-                                            # end grbl program (switch laser off)
-                                            grblbuffer.serial.write("M2\n".encode())
-                                            abort = True
-                                            break
-                                        else:
-                                            print("\n")
+                                sleep(.02)
+                                #print("\033[ARun", i, "lines ...")
+                                print("\033[A" + '\r' + Input.ERASE_TO_EOL + "Run", i, "lines ...", flush = True)
+                                if getch_nowait() != '':
+                                    sr = input(f"Abort run of {fileName} (yes/no)? ")
+                                    if sr.find("yes") >= 0:
+                                        print(f"run of file {fileName} aborted!")
+                                        with Grblbuffer.bec:
+                                            print("Issued softstop (purged command buffer)")
+                                            # purge buffer
+                                            grblbuffer.init_buffer()
+                                        # end grbl program (switch laser off)
+                                        grblbuffer.serial.write("M2\n".encode())
+                                        abort = True
+                                        break
+                                    print("\n")
 
                             #find DO's get information from label and repeat code
                             if line.find("; DO") >= 0:
@@ -710,23 +708,22 @@ def grblhudloop(args):
                                                 print("    ...\n    ...\n")
                                             # check keypress every 1000 lines (to be able abort)
                                             if i and i % 1000 == 0:
-                                                    sleep(.02)
-                                                    #print("\033[ARun", i, "lines ...")
-                                                    print("\033[A" + '\r' + Input.ERASE_TO_EOL + "Run", i, "lines ...", flush = True)
-                                                    if getch_nowait() != '':
-                                                        sr = input(f"Abort run of {fileName} (yes/no)? ")
-                                                        if sr.find("yes") >= 0:
-                                                            print(f"run of file {fileNAme} aborted!")
-                                                            with Grblbuffer.bec:
-                                                                print("Issued softstop (purged command buffer)")
-                                                                # purge buffer
-                                                                grblbuffer.init_buffer()
-                                                            # end grbl program (switch laser off)
-                                                            grblbuffer.serial.write("M2\n".encode())
-                                                            abort = True
-                                                            break
-                                                        else:
-                                                            print("\n")
+                                                sleep(.02)
+                                                #print("\033[ARun", i, "lines ...")
+                                                print("\033[A" + '\r' + Input.ERASE_TO_EOL + "Run", i, "lines ...", flush = True)
+                                                if getch_nowait() != '':
+                                                    sr = input(f"Abort run of {fileName} (yes/no)? ")
+                                                    if sr.find("yes") >= 0:
+                                                        print(f"run of file {fileName} aborted!")
+                                                        with Grblbuffer.bec:
+                                                            print("Issued softstop (purged command buffer)")
+                                                            # purge buffer
+                                                            grblbuffer.init_buffer()
+                                                        # end grbl program (switch laser off)
+                                                        grblbuffer.serial.write("M2\n".encode())
+                                                        abort = True
+                                                        break
+                                                    print("\n")
                                 else:
                                     print("WHILE info isn't consistent: cannot find WHILE label '" + do_loopname + "', Abort run!")
                                     break
@@ -792,16 +789,15 @@ def grblhudloop(args):
                             print("[" + str(i) + "]\t", line, end = '')
                             # check keypress every 1000 lines (to be able abort)
                             if i and i % 1000 == 0:
-                                    sleep(.02)
-                                    #print("\033[AListing", i, "lines ...")
-                                    print("\033[A" + '\r' + Input.ERASE_TO_EOL + "Listing", i, "lines ...", flush = True)
-                                    if getch_nowait() != '':
-                                        sr = input(f"Abort gcode list (of {gcodeFile['name']} (yes/no)?")
-                                        if sr.find("yes") >= 0:
-                                            print(f"Listing aborted!")
-                                            break
-                                        else:
-                                            print("\n")
+                                sleep(.02)
+                                #print("\033[AListing", i, "lines ...")
+                                print("\033[A" + '\r' + Input.ERASE_TO_EOL + "Listing", i, "lines ...", flush = True)
+                                if getch_nowait() != '':
+                                    sr = input(f"Abort gcode list (of {gcodeFile['name']} (yes/no)?")
+                                    if sr.find("yes") >= 0:
+                                        print(f"Listing aborted!")
+                                        break
+                                    print("\n")
 
                 Grblbuffer.STATUS_PAUZE = False
             return False
@@ -879,9 +875,9 @@ def grblhudloop(args):
         # G92 Coordinate System Offset (https://linuxcnc.org/docs/html/gcode/g-code.html)
         if line.find("origin") >= 0:
             # get coordinates
-            Xoffset = re.search("X[0-9]+(\.[0-9]+)?",line)
-            Yoffset = re.search("Y[0-9]+(\.[0-9]+)?",line)
-            Zoffset = re.search("Z[0-9]+(\.[0-9]+)?",line)
+            Xoffset = re.search(r"X[0-9]+(\.[0-9]+)?",line)
+            Yoffset = re.search(r"Y[0-9]+(\.[0-9]+)?",line)
+            Zoffset = re.search(r"Z[0-9]+(\.[0-9]+)?",line)
             if Xoffset:
                 Xoffset = Xoffset.group()
             else:
@@ -934,7 +930,7 @@ def grblhudloop(args):
                     Grblbuffer.STATUS_PAUZE = False
                     return False
 
-                fltPatt = "[\+|\-]?[0-9]+(\.[0-9]+)?"
+                fltPatt = rf"[\+|\-]?[0-9]+(\.[0-9]+)?"
 
                 minX = ""
                 minY = ""
@@ -961,16 +957,16 @@ def grblhudloop(args):
 
                 # format: (X0.0,Y0.0:X20.0,Y19.9)
                 # read coordinates from command (if any)
-                bboxcoords = re.search(f' \(X{fltPatt},Y{fltPatt}:X{fltPatt},Y{fltPatt}\)',line)
+                bboxcoords = re.search(rf' \(X{fltPatt},Y{fltPatt}:X{fltPatt},Y{fltPatt}\)',line)
                 if bboxcoords:
                     bboxcoords = bboxcoords.group()[1:]
-                    minXY = re.search(f'\(X{fltPatt},Y{fltPatt}', bboxcoords).group()
-                    minX = re.search(f'X{fltPatt}',minXY).group()[1:]
-                    minY = re.search(f',Y{fltPatt}',minXY).group()[2:]
+                    minXY = re.search(rf'\(X{fltPatt},Y{fltPatt}', bboxcoords).group()
+                    minX = re.search(rf'X{fltPatt}',minXY).group()[1:]
+                    minY = re.search(rf',Y{fltPatt}',minXY).group()[2:]
 
-                    maxXY = re.search(f':X{fltPatt},Y{fltPatt}\)', bboxcoords).group()[1:]
-                    maxX = re.search(f'X{fltPatt}',maxXY).group()[1:]
-                    maxY = re.search(f',Y{fltPatt}',maxXY).group()[2:]
+                    maxXY = re.search(rf':X{fltPatt},Y{fltPatt}\)', bboxcoords).group()[1:]
+                    maxX = re.search(rf'X{fltPatt}',maxXY).group()[1:]
+                    maxY = re.search(rf',Y{fltPatt}',maxXY).group()[2:]
                 elif len(line) > len("Bbox"):
                     print("Error in Bbox argument, format is: (X<min>,Y<min>:X<max>,Y<max>)")
                 else:
@@ -979,15 +975,15 @@ def grblhudloop(args):
                             # bbox coordinates from the current gcode file
                             # format: (X0.0,Y0.0:X20.0,Y19.9)
                             print(f"bbox: {gcodeFile['bBox']}")
-                            minXY = re.search(f'^\(X{fltPatt},Y{fltPatt}', gcodeFile["bBox"])
+                            minXY = re.search(rf'^\(X{fltPatt},Y{fltPatt}', gcodeFile["bBox"])
                             if minXY:
-                                minX = re.search(f'X{fltPatt}',minXY.group()).group()[1:]
-                                minY = re.search(f',Y{fltPatt}',minXY.group()).group()[2:]
+                                minX = re.search(rf'X{fltPatt}',minXY.group()).group()[1:]
+                                minY = re.search(rf',Y{fltPatt}',minXY.group()).group()[2:]
 
-                            maxXY = re.search(f':X{fltPatt},Y{fltPatt}\)', gcodeFile["bBox"])
+                            maxXY = re.search(rf':X{fltPatt},Y{fltPatt}\)', gcodeFile["bBox"])
                             if maxXY:
-                                maxX = re.search(f'X{fltPatt}',maxXY.group()).group()[1:]
-                                maxY = re.search(f',Y{fltPatt}',maxXY.group()).group()[2:]
+                                maxX = re.search(rf'X{fltPatt}',maxXY.group()).group()[1:]
+                                maxY = re.search(rf',Y{fltPatt}',maxXY.group()).group()[2:]
 
                             fromFile = f'- from file {gcodeFile["name"]} -'
                         else:
@@ -1006,7 +1002,7 @@ def grblhudloop(args):
                         else:
                             if "$31" in grblbuffer.machinesettings and "$30" in grblbuffer.machinesettings:
                                 minimum_laser_intensity = grblbuffer.machinesettings["$31"]
-                                maximum_laser_intensity = grblbuffer.machinesettings["$30"]
+                                #maximum_laser_intensity = grblbuffer.machinesettings["$30"]
                                 # set laser intensity to minimum_laser_intensity + 1
                                 low_laser_intensity = int(minimum_laser_intensity) + 1
                             else:
@@ -1095,7 +1091,7 @@ def grblhudloop(args):
             return False
 
         # set 'realitime' Speed up down 'S+10', 'S+1', 'S-10', 'S-1' command
-        if re.search("^S[\+\-](10|1)?",line):
+        if re.search(r"^S[\+\-](10|1)?",line):
             # Spindle speed override
 
             # isolate writing and response sequence
@@ -1125,7 +1121,7 @@ def grblhudloop(args):
             return False
 
         # set 'realitime' Feed up down 'F+10', 'F+1', 'F-10', 'F-1' command
-        if re.search("^F[\+\-](10|1)?",line):
+        if re.search(r"^F[\+\-](10|1)?",line):
             # Feed override command binary code
 
             # isolate writing and response sequence
@@ -1161,9 +1157,9 @@ def grblhudloop(args):
             print(" - enter a GRBL command, or")
             print(" - enter a grblhud command, one of")
             print("   ", end = '')
-            print(*[c for c in GRBLHUDCOMMANDS[:int(len(GRBLHUDCOMMANDS)/2)]], sep = ", ")
+            print(list(GRBLHUDCOMMANDS[:int(len(GRBLHUDCOMMANDS) / 2)]))
             print("   ", end = '')
-            print(*[c for c in GRBLHUDCOMMANDS[int(len(GRBLHUDCOMMANDS)/2):]], sep = ", ")
+            print(list(GRBLHUDCOMMANDS[int(len(GRBLHUDCOMMANDS) / 2):]))
             return False
 
         # pauze status report
@@ -1245,7 +1241,7 @@ def grblhudloop(args):
     grblinput = lineinput.Input()
 
     # instantiate and run buffer thread (serial io to/from grbl device)
-    grblbuffer = Grblbuffer(ser, grblinput, False if args.gcode else True)
+    grblbuffer = Grblbuffer(ser, grblinput, not args.gcode)
     grblbuffer.start()
 
     if args.gcode:

@@ -21,12 +21,11 @@ except ImportError:
         print("Import error: either 'toml' must be installed (pip install toml) or python version must be 3.11 or higher!")
         sys.exit(1)
 
-import readline
-
-class LineinputCompleter(object):  # Custom completer
+class LineinputCompleter:  # Custom completer
 
     def __init__(self, options):
         self.options = sorted(options)
+        self.matches = None
 
     def complete(self, text, state):
         if state == 0:  # on first trigger, build possible matches
