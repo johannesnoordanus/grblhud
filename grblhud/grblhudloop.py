@@ -34,7 +34,7 @@ NO_OF_LINES_SHOWN = 40
 GRBLHUDCOMMANDS = [ "help", "exit", "OS", "os", "stream", "load", "run", "listgcode", "showgcode", "setLOOP", "setloop", "S+", "S-",
                     "F+", "F-", "softstop", "softreset", "hardreset", "sleep", "Zprobe", "zprobe", "origin", "Bbox", "bbox", "Stoggle", "stoggle" ]
 
-gcode_pattern = r"^ *(G0|G1|X|Y|M4|M3|M5|M2|S|F|;|\$|~|!|\?)"
+GCODE_PATTERN = r"^ *(G0|G1|X|Y|M4|M3|M5|M2|S|F|;|\$|~|!|\?)"
 
 def count_321():
     """
@@ -78,11 +78,11 @@ def wait_on_line(ser):
     """
     resp = ser.read_until().strip().decode('ascii')             # read until '\n'
     alrm = re.search("ALARM:[1-9][0-9]?",resp)
-    if alrm and int(alrm.group()[6:]) in grbl_alarm.keys():
+    if alrm and int(alrm.group()[6:]) in grbl_alarm:
         resp += " (" + grbl_alarm[int(alrm.group()[6:])] + ")\n"
     resp_1 = ser.read_until().strip().decode('ascii')           # read until '\n'
     alrm = re.search("ALARM:[1-9][0-9]?",resp_1)
-    if alrm and int(alrm.group()[6:]) in grbl_alarm.keys():
+    if alrm and int(alrm.group()[6:]) in grbl_alarm:
         resp_1 += " (" + grbl_alarm[int(alrm.group()[6:])] + ")"
     return resp + resp_1
 
@@ -223,8 +223,8 @@ def grblhudloop(args):
             print(" - sleep                                             ($SLP command)")
             print(" - Zprobe                                            (lower head until 'probe' contact is made)")
             print(" - origin [X<coord>][Y<coord>][Z<coord>]             (make current XYZ: [X<coord>][Y<coord>][Z<coord>] (shift work coordinates))")
-            print(" - Bbox [(X<min>,Y<min>:X<max>,Y<max>)] [S<peed>] [F<eed>]")
-            print("                                                     (draw a bounding box of the current gcode file (no argument) or a self defind box)")
+            print(" - Bbox [(X<min>,Y<min>:X<max>,Y<max>)] [S<peed>] [F<eed>] [R<epeat>]")
+            print("                                                     (without 'box' argument: draw a bounding box of the current gcode file, otherwise draw a self defind box)")
             print(" - Stoggle                                           (Spindle on/off, in 'Hold' state only)")
             print()
             print("grbl commands:")
@@ -490,6 +490,10 @@ def grblhudloop(args):
                         getch_nowait = UnblockedGetch().getch_nowait
                         # for line in f:
                         for i, line in enumerate(f):
+                            # ignore comment lines starting with ';' or empty lines
+                            if line.lstrip().startswith(";") or not line.strip():
+                                # next line
+                                continue
                             try:
                                 if not args.gcode:
                                     if i < NO_OF_LINES_SHOWN:
@@ -507,11 +511,10 @@ def grblhudloop(args):
                                         if getch_nowait() != '':
                                             sr = input(f"Abort stream {filePath} (yes/no)? ")
                                             if sr.find("yes") >= 0:
-                                                print(f"Stream aborted!")
+                                                print("Stream aborted!")
                                                 abort = True
                                                 break
-                                            else:
-                                                print("\n")
+                                            print("\n")
 
                                 grblbuffer.put(line)
                             except KeyboardInterrupt:
@@ -639,6 +642,10 @@ def grblhudloop(args):
                     # unroll loop(s);
                     # get while loop info
                     for i, line in enumerate(gcodeFile["buffer"]):
+                        # ignore comment lines starting with ';'
+                        if line.lstrip().startswith(";") or not line.strip():
+                            # next line
+                            continue
                         try:
 
                             # put gcode block, substitute set 'speed' and 'feed'
@@ -761,7 +768,7 @@ def grblhudloop(args):
             if gcodeFile["name"] == '':
                 print("Cannot list gcode file: currently no file loaded!")
                 return False
-            if not len(gcodeFile["buffer"]):
+            if not gcodeFile["buffer"]:
                 print("Empty list!")
                 return False
 
@@ -785,7 +792,7 @@ def grblhudloop(args):
                 if sr.find("yes") >= 0:
                     getch_nowait = UnblockedGetch().getch_nowait
                     for i, line in enumerate(gcodeFile["buffer"]):
-                        if i >= pcstart and i <= pcend:
+                        if pcstart <= i <= pcend:
                             print("[" + str(i) + "]\t", line, end = '')
                             # check keypress every 1000 lines (to be able abort)
                             if i and i % 1000 == 0:
@@ -795,7 +802,7 @@ def grblhudloop(args):
                                 if getch_nowait() != '':
                                     sr = input(f"Abort gcode list (of {gcodeFile['name']} (yes/no)?")
                                     if sr.find("yes") >= 0:
-                                        print(f"Listing aborted!")
+                                        print("Listing aborted!")
                                         break
                                     print("\n")
 
@@ -930,7 +937,7 @@ def grblhudloop(args):
                     Grblbuffer.STATUS_PAUZE = False
                     return False
 
-                fltPatt = rf"[\+|\-]?[0-9]+(\.[0-9]+)?"
+                fltPatt = r"[\+|\-]?[0-9]+(\.[0-9]+)?"
 
                 minX = ""
                 minY = ""
@@ -954,6 +961,14 @@ def grblhudloop(args):
                     line = re.sub(" S[0-9]+", "", line)
                 else:
                     speed = None
+
+                feed = re.search(" R[0-9]+",line)
+                if feed:
+                    repeat = int(feed.group()[1:])
+                    # remove F<nr> from line
+                    line = re.sub(" R[0-9]+", "", line)
+                else:
+                    repeat = 2
 
                 # format: (X0.0,Y0.0:X20.0,Y19.9)
                 # read coordinates from command (if any)
@@ -1006,7 +1021,7 @@ def grblhudloop(args):
                                 # set laser intensity to minimum_laser_intensity + 1
                                 low_laser_intensity = int(minimum_laser_intensity) + 1
                             else:
-                                print(f"Cannot detemine minimum laser intensity, use grbl command '$$' to get this machine setting.")
+                                print("Cannot detemine minimum laser intensity, use grbl command '$$' to get this machine setting.")
                                 sr = input("Please enter laser intensity to draw the boundingbox: ")
                                 if sr and is_int(sr):
                                     low_laser_intensity = int(sr)
@@ -1017,26 +1032,31 @@ def grblhudloop(args):
                         print(f'Draw bounding box: (X{minX},Y{minY}):(X{maxX},Y{maxY}) {fromFile} with laser intensity'
                               f' set to S{low_laser_intensity} and speed {feed}.')
                         print("Make sure the work area is cleared and you wear glasses to be protected!")
-                        sr = input("Draw (yes/no)? ")
-                        if sr.find("yes") >= 0:
-                            grblbuffer.serial.write(("M5\n").encode())
+                        if not count_321():
+                            # abort
+                            print("command aborted")
+                            return False
+
+                        grblbuffer.serial.write(("M3\n").encode())
+                        for _ in range(repeat):
                             grblbuffer.serial.write((f'G1 X{minX} Y{minY} {feed}\n').encode())
-                            grblbuffer.serial.write(("M3\n").encode())
                             grblbuffer.serial.write((f'G1 X{maxX} {feed} S{low_laser_intensity}\n').encode())
                             grblbuffer.serial.write((f'G1 Y{maxY} {feed} S{low_laser_intensity}\n').encode())
                             grblbuffer.serial.write((f'G1 X{minX} {feed} S{low_laser_intensity}\n').encode())
                             grblbuffer.serial.write((f'G1 Y{minY} {feed} S{low_laser_intensity}\n').encode())
-                            grblbuffer.serial.write(("M5\n").encode())
-                            print("\ngrbl> M5")
-                            print("grbl> " + f'G1 X{minX} Y{minY} {feed}')
-                            print("grbl> M3")
-                            print("grbl> " + f'G1 X{maxX} {feed} S{low_laser_intensity}')
-                            print("grbl> " + f'G1 Y{maxY} {feed} S{low_laser_intensity}')
-                            print("grbl> " + f'G1 X{minX} {feed} S{low_laser_intensity}')
-                            print("grbl> " + f'G1 Y{minY} {feed} S{low_laser_intensity}')
-                            print("grbl> M5\n")
-                        else:
-                            print("command aborted")
+
+                        # end loop laser off
+                        grblbuffer.serial.write(("M5\n").encode())
+
+                        print("\ngrbl> M3")
+                        print(f"LOOP l1 {repeat} times:")
+                        print("grbl> " + f'G1 X{minX} Y{minY} {feed}')
+                        print("grbl> " + f'G1 X{maxX} {feed} S{low_laser_intensity}')
+                        print("grbl> " + f'G1 Y{maxY} {feed} S{low_laser_intensity}')
+                        print("grbl> " + f'G1 X{minX} {feed} S{low_laser_intensity}')
+                        print("grbl> " + f'G1 Y{minY} {feed} S{low_laser_intensity}')
+                        print("END LOOP l1")
+                        print("grbl> M5\n")
                     else:
                         print(f'Bbox info error: (X{minX},Y{minY}:X{maxX},Y{maxY})\nCommand aborted.')
 
@@ -1150,7 +1170,7 @@ def grblhudloop(args):
                 sleep(0.02)
             return False
 
-        if line != '' and not re.search(gcode_pattern,line):
+        if line != '' and not re.search(GCODE_PATTERN,line):
             print(f"unknown command '{line}':")
             print(" - type help, or")
             print(" - type <TAB> for command completion, or")
@@ -1178,6 +1198,8 @@ def grblhudloop(args):
 
         # resume status report
         Grblbuffer.STATUS_PAUZE = False
+
+        return True
 
     def hudloopinteractive():
         nonlocal args
@@ -1219,7 +1241,7 @@ def grblhudloop(args):
             except KeyboardInterrupt:
                 pass
             except MemoryError:
-                print(f"Out of memory! Exit grblhud.")
+                print("Out of memory! Exit grblhud.")
                 print("Wait for program exit ....")
                 Grblbuffer.GRBLHUD_EXIT = True
                 grblbuffer.grblstatus.join()
