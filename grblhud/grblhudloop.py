@@ -970,7 +970,7 @@ def grblhudloop(args):
 
                 repeat = re.search(" R[0-9]+",line)
                 if repeat:
-                    repeat = int(feed.group()[1:])
+                    repeat = int(repeat.group()[1:])
                     # remove R<nr> from line
                     line = re.sub(" R[0-9]+", "", line)
                 else:
