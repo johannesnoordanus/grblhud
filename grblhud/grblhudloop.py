@@ -163,6 +163,11 @@ def grblhudloop(args):
     grblhud main loop
     """
     def hudloopbody(line) -> bool:
+        """
+        Scan and parse grblhud commands one line at the time.
+        :param line: line to parse
+        return: False: line parsed normally, True: signal exit/stop scanning.
+        """
         nonlocal args
         nonlocal gcodeFile
         nonlocal ser
@@ -200,6 +205,7 @@ def grblhudloop(args):
             # put something to get run loop out of waiting
             grblbuffer.put(";")
             grblbuffer.join()
+            # signal stop scanning
             return True
 
         if line.find("help") >= 0:
@@ -962,10 +968,10 @@ def grblhudloop(args):
                 else:
                     speed = None
 
-                feed = re.search(" R[0-9]+",line)
-                if feed:
+                repeat = re.search(" R[0-9]+",line)
+                if repeat:
                     repeat = int(feed.group()[1:])
-                    # remove F<nr> from line
+                    # remove R<nr> from line
                     line = re.sub(" R[0-9]+", "", line)
                 else:
                     repeat = 2
@@ -1022,7 +1028,7 @@ def grblhudloop(args):
                                 low_laser_intensity = int(minimum_laser_intensity) + 1
                             else:
                                 print("Cannot detemine minimum laser intensity, use grbl command '$$' to get this machine setting.")
-                                sr = input("Please enter laser intensity to draw the boundingbox: ")
+                                sr = input(f"Please enter laser intensity to draw the boundingbox (or <enter> to set to {low_laser_intensity}): ")
                                 if sr and is_int(sr):
                                     low_laser_intensity = int(sr)
                                     print(f"Laser intensity set to {low_laser_intensity}!")
@@ -1079,7 +1085,7 @@ def grblhudloop(args):
                 try:
                     with open(gcodeFile["name"], "r") as fgcode:
                         # flip to raster image coordinate system
-                        img = np.flipud(gcode2image(Namespace(gcode = fgcode, showG0 = False, resolution = .1, showorigin = True, grid = True)))
+                        img = np.flipud(gcode2image(Namespace(gcode = fgcode, showG0 = False, resolution = .1, showorigin = True, grid = True, maxintensity = None)))
 
                         # convert to image
                         img = Image.fromarray(img)
@@ -1199,7 +1205,8 @@ def grblhudloop(args):
         # resume status report
         Grblbuffer.STATUS_PAUZE = False
 
-        return True
+        # signal continue scanning
+        return False
 
     def hudloopinteractive():
         nonlocal args
